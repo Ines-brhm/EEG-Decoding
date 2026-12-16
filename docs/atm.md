@@ -35,11 +35,11 @@ de 10,4 Go à environ 2,6 Go, et il se lit sans tout charger en mémoire.
 
 ## Les trois étapes
 
-| Étape | Module | GPU | Durée indicative |
+| Étape | Module | Mémoire GPU | Durée mesurée sur le serveur (RTX 6000) |
 |---|---|---|---|
-| 1. Données | `src.acquisition.things_eeg2` | non | ~10 Go à télécharger par sujet (dépend du réseau) |
-| 2. Vecteurs CLIP des images | `src.preprocessing.clip_features` | oui | ~10 min, une seule fois |
-| 3. Entraînement + évaluation | `src.training.train_retrieval` | oui | à mesurer |
+| 1. Données | `src.acquisition.things_eeg2` | aucune | 3 min pour sub-01 et les images (10 Go téléchargés, 3,1 Go gardés) |
+| 2. Vecteurs CLIP des images | `src.preprocessing.clip_features` | 2,3 Go | 3,5 min, une seule fois pour tous les sujets |
+| 3. Entraînement + évaluation | `src.training.train_retrieval` | 1,7 Go | 18 min par sujet (40 epochs de 27 s) |
 
 Sur le serveur, tout se lance depuis le notebook `notebooks/atm_deploiement.ipynb` (voir plus bas).
 
@@ -93,9 +93,38 @@ sur eux.
 | Texte du concept | `air_conditioner` | `air conditioner` |
 | Évaluation | essais moyennés seulement | moyennés et essai unique |
 
+## Premiers résultats : sub-01
+
+Calcul du 16 décembre 2026 sur le serveur, réglages de `configs/atm.json`, modèle de la 40e et
+dernière epoch (choix fixé à l'avance).
+
+| Retrouver l'image vue parmi… | top-1 | top-5 | top-1 au hasard |
+|---|---|---|---|
+| **200 images, 80 répétitions moyennées** | **23,0 %** | **48,5 %** | 0,5 % |
+| 100 images | 31,9 % | 63,5 % | 1 % |
+| 50 images | 41,6 % | 78,0 % | 2 % |
+| 10 images | 67,9 % | 97,5 % | 10 % |
+| 4 images | 84,6 % | – | 25 % |
+| 2 images | 93,4 % | – | 50 % |
+| 200 images, **un seul essai** | 5,6 % | 17,8 % | 0,5 % |
+
+Ce qu'on en retient :
+
+- **Bien au-dessus du hasard** : 46 fois le hasard en top-1 sur la tâche à 200 images.
+- **Le modèle commence à sur-apprendre** : le top-1 de test plafonne entre 20 et 26 % dès
+  l'epoch 14 environ, alors que la perte d'entraînement continue de baisser (2,01 à l'epoch 14,
+  0,99 à l'epoch 40). Pour régler le nombre d'epochs sans regarder le test, utiliser
+  `concepts_validation` (voir « Évaluation »).
+- **Moyenner les répétitions compte beaucoup** : 23,0 % avec les 80 répétitions, 5,6 % sur un seul
+  essai. À garder en tête pour le casque.
+- **Un seul sujet** : les articles donnent des moyennes sur les 10 sujets, et ATM y choisit l'epoch
+  sur le test. La comparaison viendra avec les 10 sujets.
+
 ## Lancer sur le serveur
 
-1. Ouvrir `notebooks/atm_deploiement.ipynb` dans VS Code, avec le noyau du serveur.
+1. Ouvrir `notebooks/atm_deploiement.ipynb` dans VS Code, avec le noyau du serveur. Si un nouveau
+   noyau lancé depuis VS Code ne démarre pas, créer d'abord un notebook dans JupyterLab (navigateur)
+   puis choisir son noyau dans VS Code : il apparaît avec le nom de ce notebook entre parenthèses.
 2. Exécuter les cellules dans l'ordre. Chaque cellule indique ce qu'on doit voir.
 3. Les cellules de calcul (données, features, entraînement) ne lancent rien tant que `LANCER = False`.
 
@@ -117,5 +146,6 @@ python -m pytest
 
 - [x] Données, vecteurs CLIP, modèle, entraînement avec reprise, évaluation, notebook de déploiement
 - [x] Tests locaux sur CPU
-- [ ] Premier entraînement sur le serveur (sub-01)
+- [x] Premier entraînement sur le serveur (sub-01) : 23,0 % de top-1 parmi 200 images
+- [ ] Régler le nombre d'epochs sur des concepts de validation
 - [ ] Les 10 sujets, comparaison avec les chiffres de l'article

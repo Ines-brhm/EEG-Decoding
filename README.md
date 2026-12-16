@@ -68,7 +68,10 @@ Explications, protocole et lancement sur le serveur : [docs/atm.md](docs/atm.md)
 
 Sur le serveur GPU, ces étapes se lancent depuis `notebooks/atm_deploiement.ipynb`.
 
-**État** : code et tests prêts ; premier entraînement sur le serveur à venir.
+**État** : premier entraînement sur le serveur terminé pour sub-01 : 23,0 % de top-1 et 48,5 % de
+top-5 parmi 200 images (hasard : 0,5 % et 2,5 %), en 18 minutes. Détail dans
+[docs/atm.md](docs/atm.md#premiers-résultats--sub-01). Prochaines étapes : régler le nombre
+d'epochs sur des concepts de validation, puis les 10 sujets.
 
 ## Équipe par ordre alphabétique (NOM Prénom)
 BOUABCHA Kamel
