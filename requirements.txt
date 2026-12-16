@@ -6,3 +6,7 @@ mne
 scikit-learn
 torch
 jupyter
+pillow
+huggingface_hub
+open_clip_torch
+pytest
