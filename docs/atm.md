@@ -39,7 +39,7 @@ de 10,4 Go à environ 2,6 Go, et il se lit sans tout charger en mémoire.
 |---|---|---|---|
 | 1. Données | `src.acquisition.things_eeg2` | aucune | 3 min pour sub-01 et les images (10 Go téléchargés, 3,1 Go gardés) |
 | 2. Vecteurs CLIP des images | `src.preprocessing.clip_features` | 2,3 Go | 3,5 min, une seule fois pour tous les sujets |
-| 3. Entraînement + évaluation | `src.training.train_retrieval` | 1,7 Go | 18 min par sujet (40 epochs de 27 s) |
+| 3. Entraînement + évaluation | `src.training.train_retrieval` | 1,7 Go | 18 min par sujet (40 epochs de 27 s) ; modèle commun aux 10 sujets : ~3 h (estimation) |
 
 Sur le serveur, tout se lance depuis le notebook `notebooks/atm_deploiement.ipynb` (voir plus bas).
 
@@ -120,6 +120,28 @@ Ce qu'on en retient :
 - **Un seul sujet** : les articles donnent des moyennes sur les 10 sujets, et ATM y choisit l'epoch
   sur le test. La comparaison viendra avec les 10 sujets.
 
+## Un modèle commun aux 10 sujets (`--multi-sujets`)
+
+Au lieu d'un modèle par personne, on entraîne **un seul modèle** sur les essais des 10 sujets
+mélangés : 10 × 66 160 = 661 600 exemples par epoch. Chaque essai garde l'indice de son sujet, que
+le modèle reçoit sous la forme du « mot du sujet » (étape 1 du modèle) : il peut ainsi apprendre ce
+qui est commun à tous les cerveaux et ce qui est propre à chacun. Le modèle est ensuite testé sur les
+200 images de test de **chaque** sujet, et on donne la moyenne et l'écart-type sur les 10.
+
+```
+python -m src.training.train_retrieval --config configs/atm.json --donnees ~/datasets/things-eeg2 \
+    --sortie models/atm/multi-sujets --sujets tous --multi-sujets
+```
+
+- Mêmes réglages que le modèle par sujet (`configs/atm.json`) : seule la quantité de données change,
+  ce qui permet de comparer les deux façons de faire.
+- Les essais des 10 sujets sont gardés en mémoire vive : environ 21 Go (float16).
+- Environ 4,5 min par epoch (10 fois plus de données), soit environ 3 h pour 40 epochs.
+- Les concepts de validation, s'il y en a, sont les mêmes pour tous les sujets.
+- Résultats dans `models/atm/multi-sujets/` : `commun/final.json` (un bloc par sujet),
+  `commun/historique.jsonl` (score de test de chaque sujet à chaque epoch) et `resume.json`.
+- Un dossier de calcul ne mélange jamais les deux modes : le mode est noté dans son `config.json`.
+
 ## Lancer sur le serveur
 
 1. Ouvrir `notebooks/atm_deploiement.ipynb` dans VS Code, avec le noyau du serveur. Si un nouveau
@@ -132,7 +154,8 @@ Les calculs tournent en arrière-plan et survivent à la fermeture de VS Code. S
 relancer la même cellule : l'entraînement reprend à la dernière epoch terminée (fichier `dernier.pt`).
 
 Résultats dans `models/atm/<nom du calcul>/` (dossier non versionné) :
-`resume.json` (tous les sujets), `<sujet>/final.json`, `<sujet>/historique.jsonl` (une ligne par epoch).
+`resume.json` (tous les sujets), `<modèle>/final.json`, `<modèle>/historique.jsonl` (une ligne par epoch),
+où `<modèle>` est le sujet, ou `commun` pour le modèle commun aux 10 sujets.
 
 ## Tests
 
@@ -147,5 +170,7 @@ python -m pytest
 - [x] Données, vecteurs CLIP, modèle, entraînement avec reprise, évaluation, notebook de déploiement
 - [x] Tests locaux sur CPU
 - [x] Premier entraînement sur le serveur (sub-01) : 23,0 % de top-1 parmi 200 images
+- [x] Entraînement d'un modèle commun aux 10 sujets (`--multi-sujets`), testé sur CPU
+- [ ] Modèle commun sur le serveur (10 sujets)
 - [ ] Régler le nombre d'epochs sur des concepts de validation
-- [ ] Les 10 sujets, comparaison avec les chiffres de l'article
+- [ ] Un modèle par sujet pour les 10 sujets, comparaison avec les chiffres de l'article

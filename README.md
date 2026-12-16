@@ -64,14 +64,15 @@ Explications, protocole et lancement sur le serveur : [docs/atm.md](docs/atm.md)
 |---|---|
 | Données | `python -m src.acquisition.things_eeg2 --racine ~/datasets/things-eeg2 --sujets sub-01` |
 | Vecteurs CLIP | `python -m src.preprocessing.clip_features --racine ~/datasets/things-eeg2` |
-| Entraînement + évaluation | `python -m src.training.train_retrieval --config configs/atm.json --donnees ~/datasets/things-eeg2 --sortie models/atm/intra-sujet --sujets sub-01` |
+| Entraînement + évaluation (un modèle par sujet) | `python -m src.training.train_retrieval --config configs/atm.json --donnees ~/datasets/things-eeg2 --sortie models/atm/intra-sujet --sujets sub-01` |
+| Entraînement + évaluation (un modèle commun aux 10 sujets) | `python -m src.training.train_retrieval --config configs/atm.json --donnees ~/datasets/things-eeg2 --sortie models/atm/multi-sujets --sujets tous --multi-sujets` |
 
 Sur le serveur GPU, ces étapes se lancent depuis `notebooks/atm_deploiement.ipynb`.
 
 **État** : premier entraînement sur le serveur terminé pour sub-01 : 23,0 % de top-1 et 48,5 % de
 top-5 parmi 200 images (hasard : 0,5 % et 2,5 %), en 18 minutes. Détail dans
-[docs/atm.md](docs/atm.md#premiers-résultats--sub-01). Prochaines étapes : régler le nombre
-d'epochs sur des concepts de validation, puis les 10 sujets.
+[docs/atm.md](docs/atm.md#premiers-résultats--sub-01). En cours : un modèle commun aux 10 sujets.
+Ensuite : régler le nombre d'epochs sur des concepts de validation.
 
 ## Équipe par ordre alphabétique (NOM Prénom)
 BOUABCHA Kamel
