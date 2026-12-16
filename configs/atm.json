@@ -1,0 +1,31 @@
+{
+  "description": "ATM intra-sujet sur THINGS-EEG2, réglages de la branche main du dépôt des auteurs (40 epochs, lots de 64, AdamW 3e-4, perte 0,99 image + 0,01 texte). Le modèle est choisi à la dernière epoch, sans regarder le test.",
+  "modele": {
+    "n_sujets": 10,
+    "d_model": 250,
+    "n_tetes": 4,
+    "n_couches": 1,
+    "d_ff": 256,
+    "dropout": 0.25,
+    "n_filtres": 40,
+    "noyau_temporel": 25,
+    "pool_taille": 51,
+    "pool_pas": 5,
+    "dropout_conv": 0.5,
+    "dropout_proj": 0.5
+  },
+  "entrainement": {
+    "epochs": 40,
+    "taille_lot": 64,
+    "lr": 0.0003,
+    "poids_texte": 0.01,
+    "graine": 0,
+    "concepts_validation": 0
+  },
+  "features": "clip_vit-h-14_laion2b_s32b_b79k.pt",
+  "evaluation": {
+    "k_parmi": [2, 4, 10, 50, 100, 200],
+    "tirages": 10,
+    "graine": 0
+  }
+}
