@@ -50,13 +50,24 @@ def creer_images(dossier: Path, n_concepts: int, n_images: int, prefixe: str) ->
 def donnees_factices(tmp_path: Path) -> dict:
     """Racine préparée : 1 sujet, 6 concepts × 10 images × 4 répétitions, 5 images de test × 6 répétitions,
     + un fichier de features cohérent avec l'EEG (dimension 16)."""
+    return preparer_racine(tmp_path, ["sub-01"])
+
+
+@pytest.fixture
+def donnees_deux_sujets(tmp_path: Path) -> dict:
+    """Comme donnees_factices, avec un deuxième sujet (sub-02) aux signaux différents."""
+    return preparer_racine(tmp_path, ["sub-01", "sub-02"])
+
+
+def preparer_racine(tmp_path: Path, sujets: list[str]) -> dict:
     racine = tmp_path / "things-eeg2"
     n_concepts, par_concept, n_test, dim = 6, 10, 5, 16
     n_train = n_concepts * par_concept
     sources = tmp_path / "sources"
-    for partie, donnees in (("train", signaux(n_train, 4, 1)), ("test", signaux(n_test, 6, 2))):
-        source = ecrire_source(sources / f"{partie}.npy", donnees, n_temps_axe=N_TEMPS + 50)
-        convertir_eeg(source, chemin_eeg(racine, "sub-01", partie), provenance="test")
+    for k, sujet in enumerate(sujets):
+        for partie, donnees in (("train", signaux(n_train, 4, 1 + 10 * k)), ("test", signaux(n_test, 6, 2 + 10 * k))):
+            source = ecrire_source(sources / sujet / f"{partie}.npy", donnees, n_temps_axe=N_TEMPS + 50)
+            convertir_eeg(source, chemin_eeg(racine, sujet, partie), provenance="test")
     creer_images(racine / "images" / "training_images", n_concepts, par_concept, "train")
     creer_images(racine / "images" / "test_images", n_test, 1, "test")
 
@@ -74,7 +85,7 @@ def donnees_factices(tmp_path: Path) -> dict:
     }
     (racine / "features").mkdir(parents=True)
     torch.save(features, racine / "features" / "factice.pt")
-    return {"racine": racine, "n_concepts": n_concepts, "par_concept": par_concept,
+    return {"racine": racine, "sujets": sujets, "n_concepts": n_concepts, "par_concept": par_concept,
             "n_test": n_test, "dim": dim}
 
 
