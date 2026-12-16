@@ -45,5 +45,12 @@ source .venv/bin/activate   # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Équipe
-Projet PING — à compléter avec les membres du groupe.
+## Équipe par ordre alphabétique (NOM Prénom)
+BOUABCHA Kamel
+BOUDER Chiraz
+BRAHIMI Ines
+DJAILEB Adem Elyass
+HAMADI Ramzi
+KABOUDI Mohamed Nacer
+KESSOUAR Abderraouf
+SERIDI Haithem
