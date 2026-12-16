@@ -1,6 +1,9 @@
 import json
 import os
+import subprocess
 import sys
+import time
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +55,21 @@ def test_pid_reattribue_non_reconnu(tmp_path):
     fichier = tmp_path / "x.pid"
     fichier.write_text(json.dumps({"pid": os.getpid(), "marqueur": "src.un_autre_module"}))
     assert jobs.processus_actif(fichier) is None
+
+
+@linux
+def test_processus_vivant_ignore_les_zombies():
+    assert jobs.processus_vivant(os.getpid(), "pytest")
+    assert not jobs.processus_vivant(os.getpid(), "src.un_autre_module")
+    enfant = subprocess.Popen([sys.executable, "-c", "pass"])
+    for _ in range(100):                      # l'enfant se termine sans être ramassé : zombie
+        if Path(f"/proc/{enfant.pid}/stat").read_text().split(")")[-1].split()[0] == "Z":
+            break
+        time.sleep(0.05)
+    assert Path(f"/proc/{enfant.pid}").exists()
+    assert not jobs.processus_vivant(enfant.pid)
+    enfant.wait()
+    assert not jobs.processus_vivant(enfant.pid)
 
 
 def test_lecture_nvidia_smi():

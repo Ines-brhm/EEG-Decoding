@@ -53,6 +53,22 @@ def lire_pid(fichier_pid: Path) -> dict | None:
         return None
 
 
+def processus_vivant(pid: int, marqueur: str = "") -> bool:
+    """Vrai si le processus `pid` tourne et que sa ligne de commande contient `marqueur`.
+
+    Un PID qui existe ne suffit pas : un processus terminé mais pas encore ramassé
+    (« zombie ») garde son PID, et un numéro de processus peut être réattribué.
+    """
+    try:
+        commande = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        statut = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return False
+    if statut.split(")")[-1].split()[0] == "Z":   # processus terminé, pas encore ramassé
+        return False
+    return bool(commande.strip()) and marqueur in commande
+
+
 def processus_actif(fichier_pid: Path) -> int | None:
     """PID du calcul s'il tourne encore, sinon None.
 
@@ -64,14 +80,7 @@ def processus_actif(fichier_pid: Path) -> int | None:
         pid, marqueur = int(infos["pid"]), str(infos.get("marqueur", ""))
     except (KeyError, TypeError, ValueError):
         return None
-    try:
-        commande = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-        statut = Path(f"/proc/{pid}/stat").read_text()
-    except OSError:
-        return None
-    if statut.split(")")[-1].split()[0] == "Z":   # processus terminé, pas encore ramassé
-        return None
-    return pid if marqueur in commande else None
+    return pid if processus_vivant(pid, marqueur) else None
 
 
 def fin_journal(job: Job, n: int = 20) -> str:
