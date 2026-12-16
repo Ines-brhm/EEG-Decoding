@@ -25,3 +25,6 @@ models/*
 Thumbs.db
 .vscode/
 .idea/
+
+# Tests
+.pytest_cache/
