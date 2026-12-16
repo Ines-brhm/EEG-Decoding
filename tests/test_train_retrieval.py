@@ -98,3 +98,13 @@ def test_configuration_du_depot_coherente():
     modele = ATM(ConfigATM(**cfg["modele"]))
     assert modele(torch.randn(2, 63, 250)).shape == (2, 1024)
     assert cfg["entrainement"]["concepts_validation"] == 0
+
+
+def test_gpu_toujours_designe_avec_son_numero(monkeypatch):
+    # torch.cuda.set_per_process_memory_fraction refuse « cuda » sans numéro
+    assert tr.choisir_device("cpu") == torch.device("cpu")
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    assert tr.choisir_device("auto") == torch.device("cuda", 0)
+    assert tr.choisir_device("cuda") == torch.device("cuda", 0)
+    assert tr.choisir_device("cuda:1") == torch.device("cuda", 1)

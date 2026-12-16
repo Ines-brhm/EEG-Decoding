@@ -128,6 +128,20 @@ def charger_features(chemin: Path) -> dict:
 
 # --------------------------------------------------------------------------- modèle
 
+def choisir_device(nom: str = "auto") -> torch.device:
+    """« auto » : le GPU s'il y en a un, sinon le CPU.
+
+    Un GPU est toujours désigné avec son numéro (« cuda:0 ») : certaines fonctions de
+    torch.cuda, comme set_per_process_memory_fraction, refusent « cuda » tout court.
+    """
+    if nom == "auto":
+        nom = "cuda" if torch.cuda.is_available() else "cpu"
+    device = torch.device(nom)
+    if device.type == "cuda" and device.index is None:
+        device = torch.device("cuda", torch.cuda.current_device())
+    return device
+
+
 def choisir_precision(device: torch.device, demande: str) -> torch.dtype | None:
     """bfloat16 si le GPU le gère (capacité ≥ 8, A6000), sinon float16 (RTX 6000)."""
     if device.type != "cuda" or demande == "fp32":
@@ -410,10 +424,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         ecrire_json(chemin_config, cfg)
 
-    if args.device == "auto":
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    else:
-        device = torch.device(args.device)
+    device = choisir_device(args.device)
     precision = choisir_precision(device, args.precision)
     if device.type == "cuda":
         torch.backends.cudnn.benchmark = True
