@@ -37,9 +37,9 @@ de 10,4 Go à environ 2,6 Go, et il se lit sans tout charger en mémoire.
 
 | Étape | Module | Mémoire GPU | Durée mesurée sur le serveur (RTX 6000) |
 |---|---|---|---|
-| 1. Données | `src.acquisition.things_eeg2` | aucune | 3 min pour sub-01 et les images (10 Go téléchargés, 3,1 Go gardés) |
+| 1. Données | `src.acquisition.things_eeg2` | aucune | 3 min pour sub-01 et les images (10 Go téléchargés, 3,1 Go gardés) ; 20 min pour les 9 autres sujets (environ 93 Go téléchargés, 22 Go gardés) |
 | 2. Vecteurs CLIP des images | `src.preprocessing.clip_features` | 2,3 Go | 3,5 min, une seule fois pour tous les sujets |
-| 3. Entraînement + évaluation | `src.training.train_retrieval` | 1,7 Go | 18 min par sujet (40 epochs de 27 s) ; modèle commun aux 10 sujets : ~3 h (estimation) |
+| 3. Entraînement + évaluation | `src.training.train_retrieval` | 1,7 Go | 18 min par sujet (40 epochs de 27 s) ; modèle commun aux 10 sujets : 2 h 47 (40 epochs d'environ 4 min) |
 
 Sur le serveur, tout se lance depuis le notebook `notebooks/atm_deploiement.ipynb` (voir plus bas).
 
@@ -136,11 +136,65 @@ python -m src.training.train_retrieval --config configs/atm.json --donnees ~/dat
 - Mêmes réglages que le modèle par sujet (`configs/atm.json`) : seule la quantité de données change,
   ce qui permet de comparer les deux façons de faire.
 - Les essais des 10 sujets sont gardés en mémoire vive : environ 21 Go (float16).
-- Environ 4,5 min par epoch (10 fois plus de données), soit environ 3 h pour 40 epochs.
+- Mesuré sur le serveur : environ 4 min par epoch (10 fois plus de données), 2 h 47 pour 40 epochs,
+  1,7 Go de mémoire GPU.
 - Les concepts de validation, s'il y en a, sont les mêmes pour tous les sujets.
 - Résultats dans `models/atm/multi-sujets/` : `commun/final.json` (un bloc par sujet),
   `commun/historique.jsonl` (score de test de chaque sujet à chaque epoch) et `resume.json`.
 - Un dossier de calcul ne mélange jamais les deux modes : le mode est noté dans son `config.json`.
+
+## Résultats : modèle commun aux 10 sujets
+
+Calcul du 16 au 17 décembre 2026 sur le serveur (code `84906c6`), réglages de `configs/atm.json`,
+modèle de la 40e et dernière epoch (choix fixé à l'avance). Un seul modèle, testé sur les 200 images
+de test de chaque sujet.
+
+| Sujet | top-1 parmi 200 (80 répétitions moyennées) | top-5 | top-1 sur un seul essai | top-5 sur un seul essai |
+|---|---|---|---|---|
+| sub-01 | 21,5 % | 50,0 % | 7,3 % | 22,5 % |
+| sub-02 | 23,5 % | 48,5 % | 7,0 % | 23,4 % |
+| sub-03 | 21,0 % | 53,5 % | 9,0 % | 27,2 % |
+| sub-04 | 29,5 % | 56,5 % | 8,9 % | 25,7 % |
+| sub-05 | 15,0 % | 40,0 % | 5,7 % | 19,3 % |
+| sub-06 | 18,5 % | 51,0 % | 8,7 % | 26,7 % |
+| sub-07 | 25,5 % | 51,5 % | 9,8 % | 28,1 % |
+| sub-08 | 30,0 % | 65,0 % | 12,7 % | 34,2 % |
+| sub-09 | 21,5 % | 49,5 % | 6,3 % | 19,9 % |
+| sub-10 | 28,0 % | 62,5 % | 11,4 % | 32,3 % |
+| **Moyenne ± écart-type** | **23,4 % ± 4,6** | **52,8 % ± 6,8** | **8,7 % ± 2,1** | **25,9 % ± 4,6** |
+
+Top-1 moyen sur les 10 sujets avec moins d'images candidates : 93,9 % parmi 2, 85,8 % parmi 4,
+71,4 % parmi 10, 42,8 % parmi 50, 32,2 % parmi 100 (hasard : 50, 25, 10, 2 et 1 %).
+
+Comparaison (top-1 et top-5 parmi 200, 80 répétitions moyennées) :
+
+| | top-1 | top-5 |
+|---|---|---|
+| Nous : modèle commun, moyenne des 10 sujets | 23,4 % ± 4,6 | 52,8 % ± 6,8 |
+| Nous : modèle commun, sub-01 | 21,5 % | 50,0 % |
+| Nous : modèle propre à sub-01 (voir plus haut) | 23,0 % | 48,5 % |
+| Article ATM : un modèle par sujet, epoch choisie sur le test | 28,6 % ± 6,4 | 58,5 % ± 9,0 |
+| Article NICE : un modèle par sujet | 13,8 % | 39,5 % |
+
+Ce qu'on en retient :
+
+- **Un seul modèle fonctionne pour les 10 personnes** : 23,4 % en moyenne, soit 47 fois le hasard.
+  C'est un peu en dessous de l'article ATM, qui entraîne un modèle par personne et choisit son epoch
+  sur le test, et nettement au-dessus de NICE.
+- **Les personnes sont très différentes** : de 15,0 % (sub-05) à 30,0 % (sub-08), comme dans les
+  articles.
+- **Sur sub-01, le modèle commun vaut le modèle propre à sub-01** : 21,5 % contre 23,0 % en top-1,
+  soit 3 images d'écart sur 200. Avec 200 images de test, l'incertitude sur un score de cet ordre
+  est d'environ 3 points : l'écart n'est pas significatif. Sur un seul essai, le modèle commun fait
+  mieux (7,3 % contre 5,6 % en top-1, 22,5 % contre 17,8 % en top-5) : les essais des autres
+  personnes semblent aider quand le signal est très bruité. À confirmer sur les autres sujets.
+- **Moins de sur-apprentissage** : le top-1 de test moyen atteint 20 % vers l'epoch 9, puis se
+  stabilise autour de 22-23 % à partir de l'epoch 20, sans redescendre. La perte d'entraînement
+  reste à 2,80 à l'epoch 40 (contre 0,99 pour le modèle propre à sub-01) : avec 10 fois plus de
+  données, le modèle ne les apprend plus par cœur. Un modèle plus grand pourrait en profiter
+  (hypothèse à tester avec des concepts de validation).
+- **Comparer vraiment « un modèle commun » et « un modèle par sujet »** demande d'entraîner aussi
+  un modèle propre à chacun des 9 autres sujets (environ 2 h 45 de calcul).
 
 ## Lancer sur le serveur
 
@@ -171,6 +225,7 @@ python -m pytest
 - [x] Tests locaux sur CPU
 - [x] Premier entraînement sur le serveur (sub-01) : 23,0 % de top-1 parmi 200 images
 - [x] Entraînement d'un modèle commun aux 10 sujets (`--multi-sujets`), testé sur CPU
-- [ ] Modèle commun sur le serveur (10 sujets)
+- [x] Modèle commun sur le serveur (10 sujets) : 23,4 % ± 4,6 de top-1 parmi 200 images
+- [ ] Un modèle par sujet pour les 10 sujets, pour comparer « commun » et « par sujet » sur tous
 - [ ] Régler le nombre d'epochs sur des concepts de validation
-- [ ] Un modèle par sujet pour les 10 sujets, comparaison avec les chiffres de l'article
+- [ ] Modèle commun : essayer un modèle plus grand (la perte d'entraînement reste haute)
