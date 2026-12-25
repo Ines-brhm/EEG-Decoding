@@ -12,6 +12,9 @@ Diffusion* (NeurIPS). Le code de ce dépôt est écrit par nous ; le dépôt des
 ([ncclab-sustech/EEG_Image_decode](https://github.com/ncclab-sustech/EEG_Image_decode)) a seulement
 été lu pour comprendre l'architecture.
 
+Ce document porte sur THINGS-EEG2. Pour THINGS-EEG1 et le test sur une personne jamais vue, voir
+[atm_things_eeg1.md](atm_things_eeg1.md).
+
 ## Données : THINGS-EEG2
 
 - 10 sujets, 63 canaux, 250 Hz, une fenêtre de 1 s après l'apparition de chaque image.

@@ -77,8 +77,15 @@ Sur le serveur GPU, ces étapes se lancent depuis `notebooks/atm_deploiement.ipy
 | Un modèle commun aux 10 sujets (moyenne sur les 10) | 23,4 % ± 4,6 | 52,8 % ± 6,8 | 2 h 47 |
 | Un modèle propre à sub-01 | 23,0 % | 48,5 % | 18 min |
 
-Détail dans [docs/atm.md](docs/atm.md#résultats--modèle-commun-aux-10-sujets). Ensuite : un modèle
-par sujet pour les 10 sujets, et régler le nombre d'epochs sur des concepts de validation.
+Détail dans [docs/atm.md](docs/atm.md#résultats--modèle-commun-aux-10-sujets).
+
+### ATM sur THINGS-EEG1
+
+Même modèle sur les données de THINGS-EEG1 préparées par l'équipe (16 personnes), avec un test plus exigeant :
+une **personne jamais vue** pendant l'entraînement. Protocole, commandes et durées :
+[docs/atm_things_eeg1.md](docs/atm_things_eeg1.md). Notebook : `notebooks/atm_eeg1_deploiement.ipynb`.
+
+**État** : code prêt et testé sur données factices, pas encore lancé sur le serveur.
 
 ## Équipe par ordre alphabétique (NOM Prénom)
 BOUABCHA Kamel
