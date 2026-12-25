@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from src.training import train_retrieval as tr
+from src.training.donnees import JeuEEG2, preparer_groupe
 from tests.conftest import CONFIG_MINI
 
 
@@ -118,9 +119,10 @@ def test_gpu_toujours_designe_avec_son_numero(monkeypatch):
 # --------------------------------------------------------------------------- un modèle commun à plusieurs sujets
 
 def test_groupe_reunit_les_essais_de_chaque_sujet(donnees_deux_sujets):
-    racine, par_concept = donnees_deux_sujets["racine"], donnees_deux_sujets["par_concept"]
-    seuls = {s: tr.preparer_donnees(racine, s, par_concept, 2, 0) for s in ("sub-01", "sub-02")}
-    groupe = tr.preparer_groupe(racine, ["sub-01", "sub-02"], par_concept, 2, 0)
+    racine, sujets = donnees_deux_sujets["racine"], ["sub-01", "sub-02"]
+    jeu = JeuEEG2(racine, tr.charger_features(racine / "features" / "factice.pt"), 2, 0)
+    seuls = {s: jeu.charger(s) for s in sujets}
+    groupe = preparer_groupe(jeu, sujets, sujets, sujets)
     n = len(seuls["sub-01"].x_train)
 
     assert groupe.x_train.shape == (2 * n, *seuls["sub-01"].x_train.shape[1:])
@@ -130,11 +132,11 @@ def test_groupe_reunit_les_essais_de_chaque_sujet(donnees_deux_sujets):
     assert np.array_equal(groupe.x_train[:n], seuls["sub-01"].x_train)
     assert np.array_equal(groupe.x_train[n:], seuls["sub-02"].x_train)
     assert np.array_equal(groupe.img_train, np.tile(seuls["sub-01"].img_train, 2))
-    # mêmes concepts de validation pour tous les sujets, absents de l'entraînement
-    assert np.array_equal(groupe.img_val, seuls["sub-02"].img_val)
-    assert not np.isin(groupe.img_val, groupe.img_train).any()
-    assert set(groupe.par_sujet) == {"sub-01", "sub-02"}
-    assert all(d.x_train is None for d in groupe.par_sujet.values())
+    # concepts de validation absents de l'entraînement
+    par_concept = donnees_deux_sujets["par_concept"]
+    assert not np.isin(jeu.img_val // par_concept, groupe.img_train // par_concept).any()
+    assert set(groupe.tests) == set(groupe.validations) == set(sujets)
+    assert all(d.x_train is None for d in groupe.tests.values())
 
 
 def test_un_modele_commun_teste_sur_chaque_sujet(donnees_deux_sujets, tmp_path):
