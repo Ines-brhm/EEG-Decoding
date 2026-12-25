@@ -1,4 +1,4 @@
-"""Embeddings CLIP des images de THINGS-EEG2 et des noms de leurs concepts.
+"""Embeddings CLIP des images de THINGS-EEG2 ou THINGS-EEG1 et des noms de leurs concepts.
 
 Ce sont les cibles de l'apprentissage contrastif : l'encodeur EEG apprend à produire,
 pour chaque essai, un vecteur proche de l'embedding CLIP de l'image vue.
@@ -11,12 +11,15 @@ Le texte associé à chaque concept est « This picture is <concept> ».
 Fichier produit : <racine>/features/clip_<modele>_<poids>.pt, un dictionnaire contenant
     train_img (16540, D), test_img (200, D)   un vecteur par image, normalisé (norme 1)
     train_txt (1654, D),  test_txt (200, D)   un vecteur par concept, normalisé
-    train_fichiers, test_fichiers             chemins des images, relatifs à <racine>/images
+    train_fichiers, test_fichiers             chemins des images, relatifs au dossier des images
     train_concepts, test_concepts             noms des dossiers de concepts
     modele, poids, prompt                     pour savoir d'où viennent les vecteurs
 
+THINGS-EEG1 : 22 248 images d'entraînement (1 854 concepts × 12) et 200 de test.
+
 Usage :
     python -m src.preprocessing.clip_features --racine ~/datasets/things-eeg2
+    python -m src.preprocessing.clip_features --racine ~/datasets/things-eeg1 --jeu things-eeg1
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ from typing import Protocol, Sequence
 
 import torch
 
+from src.acquisition import things_eeg1
 from src.acquisition.things_eeg2 import lister_images, nom_concept
 
 MODELE_DEFAUT = "ViT-H-14"
@@ -92,28 +96,45 @@ def encoder_par_lots(fonction, elements: Sequence, taille_lot: int, nom: str) ->
     return torch.cat(morceaux)
 
 
-def extraire_features(racine_images: Path, encodeur: Encodeur, taille_lot: int = 64) -> dict:
-    """Calcule les vecteurs des images et des concepts, dans l'ordre des essais EEG."""
-    resultat = {}
+def images_things_eeg2(racine_images: Path) -> dict[str, tuple[list[str], list[Path], list[str]]]:
+    """Pour chaque partie : dossiers des concepts, fichiers images, noms des concepts en clair."""
+    parties = {}
     for partie, dossier in (("test", "test_images"), ("train", "training_images")):
         concepts, fichiers = lister_images(Path(racine_images) / dossier)
+        parties[partie] = concepts, fichiers, [nom_concept(c) for c in concepts]
+    return parties
+
+
+def images_things_eeg1(racine: Path) -> dict[str, tuple[list[str], list[Path], list[str]]]:
+    images = things_eeg1.lire_images(racine)
+    dossier = Path(racine) / things_eeg1.DOSSIER_IMAGES
+    return {partie: (images[f"{partie}_concepts"], [dossier / f for f in images[partie]],
+                     [c.replace("_", " ") for c in images[f"{partie}_concepts"]])
+            for partie in ("test", "train")}
+
+
+def extraire_features(racine_images: Path, encodeur: Encodeur, taille_lot: int = 64,
+                      parties: dict | None = None) -> dict:
+    """Calcule les vecteurs des images et des concepts, dans l'ordre des indices d'images de l'EEG."""
+    resultat = {}
+    for partie, (concepts, fichiers, noms) in (parties or images_things_eeg2(racine_images)).items():
         if not concepts or len(fichiers) % len(concepts):
-            raise ValueError(f"{dossier} : {len(fichiers)} images pour {len(concepts)} concepts, "
+            raise ValueError(f"{partie} : {len(fichiers)} images pour {len(concepts)} concepts, "
                              "chaque concept doit avoir le même nombre d'images")
         journal(f"{partie} : {len(concepts)} concepts, {len(fichiers)} images")
         resultat[f"{partie}_img"] = encoder_par_lots(encodeur.encoder_images, fichiers, taille_lot,
                                                      f"images {partie}")
-        textes = [PROMPT.format(nom_concept(c)) for c in concepts]
-        resultat[f"{partie}_txt"] = encoder_par_lots(encodeur.encoder_textes, textes, taille_lot,
-                                                     f"textes {partie}")
+        resultat[f"{partie}_txt"] = encoder_par_lots(encodeur.encoder_textes, [PROMPT.format(n) for n in noms],
+                                                     taille_lot, f"textes {partie}")
         resultat[f"{partie}_fichiers"] = [f.relative_to(racine_images).as_posix() for f in fichiers]
         resultat[f"{partie}_concepts"] = concepts
     return resultat
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Calcule les embeddings CLIP des images THINGS-EEG2.")
-    parser.add_argument("--racine", type=Path, required=True, help="dossier des données (contient images/)")
+    parser = argparse.ArgumentParser(description="Calcule les embeddings CLIP des images.")
+    parser.add_argument("--racine", type=Path, required=True, help="dossier des données")
+    parser.add_argument("--jeu", choices=["things-eeg2", "things-eeg1"], default="things-eeg2")
     parser.add_argument("--modele", default=MODELE_DEFAUT)
     parser.add_argument("--poids", default=POIDS_DEFAUT)
     parser.add_argument("--taille-lot", type=int, default=64)
@@ -128,6 +149,10 @@ def main(argv: list[str] | None = None) -> None:
         journal(f"[terminé] {sortie} existe déjà (--forcer pour recalculer)")
         return
 
+    if args.jeu == "things-eeg1" and not things_eeg1.images_extraites(racine):
+        parser.error(f"images absentes de {racine / things_eeg1.DOSSIER_IMAGES} : préparer d'abord l'EEG "
+                     "(src.acquisition.things_eeg1), puis extraire l'archive THINGS")
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda" and args.fraction_memoire_gpu:
         torch.cuda.set_per_process_memory_fraction(args.fraction_memoire_gpu)
@@ -135,7 +160,11 @@ def main(argv: list[str] | None = None) -> None:
             + (f" ({torch.cuda.get_device_name(device)})" if device.type == "cuda" else ""))
     encodeur = EncodeurOpenClip(args.modele, args.poids, device)
     debut = time.time()
-    resultat = extraire_features(racine / "images", encodeur, args.taille_lot)
+    if args.jeu == "things-eeg1":
+        resultat = extraire_features(racine / things_eeg1.DOSSIER_IMAGES, encodeur, args.taille_lot,
+                                     images_things_eeg1(racine))
+    else:
+        resultat = extraire_features(racine / "images", encodeur, args.taille_lot)
     resultat.update(modele=args.modele, poids=args.poids, prompt=PROMPT,
                     date=datetime.now().isoformat(timespec="seconds"))
 
